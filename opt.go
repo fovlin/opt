@@ -123,8 +123,14 @@ type intValue struct {
 	value *int
 }
 
-func (v intValue) NextIsOption() bool {
-	return true
+// uintValue parses a uint option.
+type uintValue struct {
+	value *uint
+}
+
+// float64Value parses a float64 option.
+type float64Value struct {
+	value *float64
 }
 
 func (v intValue) Set(text string) error {
@@ -136,15 +142,6 @@ func (v intValue) Set(text string) error {
 	return nil
 }
 
-// uintValue parses a uint option.
-type uintValue struct {
-	value *uint
-}
-
-func (v uintValue) NextIsOption() bool {
-	return true
-}
-
 func (v uintValue) Set(text string) error {
 	number, err := strconv.ParseUint(text, 10, 0)
 	if err != nil {
@@ -154,15 +151,6 @@ func (v uintValue) Set(text string) error {
 	return nil
 }
 
-// float64Value parses a float64 option.
-type float64Value struct {
-	value *float64
-}
-
-func (v float64Value) NextIsOption() bool {
-	return true
-}
-
 func (v float64Value) Set(text string) error {
 	number, err := strconv.ParseFloat(text, 64)
 	if err != nil {
@@ -170,6 +158,18 @@ func (v float64Value) Set(text string) error {
 	}
 	*v.value = number
 	return nil
+}
+
+func (v intValue) NextIsOption() bool {
+	return true
+}
+
+func (v uintValue) NextIsOption() bool {
+	return true
+}
+
+func (v float64Value) NextIsOption() bool {
+	return true
 }
 
 // registerValue adds value under its short and long names.
