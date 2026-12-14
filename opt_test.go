@@ -167,5 +167,50 @@ func TestPackageLevelParseCanBeRepeated(t *testing.T) {
 		if len(Options) != 0 {
 			t.Fatalf("options were not cleared: %v", Options)
 		}
+		if Seen("--value") {
+			t.Fatal("seen options were not cleared")
+		}
+	}
+}
+
+func TestParserTracksSeenOptions(t *testing.T) {
+	parser := New()
+	var value string
+	parser.StringVar(&value, "v", "value", "")
+	if err := parser.Parse([]string{"--value", "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if !parser.Seen("--value") || parser.Seen("-v") {
+		t.Fatal("seen options are wrong")
+	}
+	if err := parser.Parse(nil); err != nil {
+		t.Fatal(err)
+	}
+	if parser.Seen("--value") {
+		t.Fatal("seen options were not reset")
+	}
+}
+
+func TestParserStopsAtSeparator(t *testing.T) {
+	parser := New()
+	var force bool
+	parser.BoolSwitch(&force, "", "force")
+	if err := parser.Parse([]string{"a", "--", "--force", "b"}); err != nil {
+		t.Fatal(err)
+	}
+	if force || parser.Seen("--force") {
+		t.Fatal("option after the separator was parsed")
+	}
+	if want := []string{"a", "--force", "b"}; !reflect.DeepEqual(parser.Args(), want) {
+		t.Fatalf("args = %v, want %v", parser.Args(), want)
+	}
+}
+
+func TestParserRejectsValueOnSwitch(t *testing.T) {
+	parser := New()
+	var force bool
+	parser.BoolSwitch(&force, "", "force")
+	if err := parser.Parse([]string{"--force=false"}); err == nil {
+		t.Fatal("boolean switch with a value was accepted")
 	}
 }

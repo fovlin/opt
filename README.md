@@ -11,6 +11,8 @@ The standard `flag` package follows a `-flag value` convention that feels awkwar
 - **`--key=value` support** — equals-form long options are handled directly
 - **Boolean switches never swallow arguments** — the token after `-v` is never mistaken for its value; it goes to `Args`
 - **Boolean switches can trigger functions** — `BoolFunc` binds an option to an action
+- **`--` ends option parsing** — everything after it is a positional argument
+- **`Seen` reports what was given** — distinguish "not passed" from "passed an empty value"
 - **Independent parsers** — every `Parser` owns its option table, so one process can parse global options, subcommand options and REPL commands without shared state
 - **Zero dependencies** — standard library only
 
@@ -139,8 +141,10 @@ the same name delegate to the shared default parser.
 | --- | --- |
 | `(*Parser).Parse(args []string) error` | Parse the arguments after the program name |
 | `(*Parser).Args() []string` | Positional arguments from the last successful parse |
+| `(*Parser).Seen(name string) bool` | Whether a spelling such as `--port` or `-p` was given |
 | `Parse() error` | Parse `os.Args` with the default parser and clear it afterwards |
 | `Args() []string` | Positional arguments of the default parser |
+| `Seen(name string) bool` | Whether a spelling was given to the default parser |
 | `ParseLine(line string) []string` | Split a command line with quotes and escapes |
 
 ### Variables
@@ -158,7 +162,7 @@ Switch if these help; otherwise there is no reason to migrate:
 | Combinable short options | No | Yes, `-abc` |
 | Short / long names | Registered separately | Both in one call |
 | `--key=value` | Yes | Yes |
-| `--flag=false` | Yes | **No** — a boolean switch is `true` whenever present |
+| `--flag=false` | Yes | **No** — a value on a boolean switch is an error |
 | Single `-` | Treated as an argument | Treated as an argument |
 | Function-style switch | Build it yourself | `BoolFunc` |
 
@@ -167,7 +171,9 @@ Switch if these help; otherwise there is no reason to migrate:
 A few deliberate trade-offs, documented here so they are not mistaken for oversights:
 
 - **Two ways to parse.** The package-level functions share one default parser and `Parse` clears it afterwards, which keeps the original single-command usage working. A `Parser` keeps its table across calls; use one when several option tables are parsed in the same process.
-- **Boolean switches take no value.** `BoolFlag.SetValue` consumes no argument and exists only to satisfy the `Value` interface — a boolean switch has no "value", so arguments never pass through it.
+- **Boolean switches take no value.** `BoolFlag.SetValue` consumes no argument and exists only to satisfy the `Value` interface — a boolean switch has no "value", so arguments never pass through it. `--flag=false` is reported as an error instead of being treated as true.
+- **`--` is a hard separator.** Later tokens are never inspected, even if they look like options.
+- **`Seen` is per parse.** It records the spellings used in the last successful `Parse`, which lets callers tell an unset option from one given an empty value.
 - **The program name is not parsed.** `Parse` expects the arguments after the executable path, and the package-level `Parse()` scans `os.Args[1:]`, so the executable path never leaks into `Args`.
 - **Unknown options are an error.** No silent ignoring — a typo fails loudly instead of looking like it worked.
 - **A missing value is an error.** `--port` at the end of the argument list fails instead of being dropped.

@@ -45,10 +45,14 @@ type Parser struct {
 	options   map[string]Value
 	callbacks []func()
 	args      []string
+	seen      map[string]bool
 }
 
 func New() *Parser {
-	return &Parser{options: make(map[string]Value)}
+	return &Parser{
+		options: make(map[string]Value),
+		seen:    make(map[string]bool),
+	}
 }
 
 func (p *Parser) register(name string, value Value) {
@@ -168,10 +172,12 @@ func ParseArgs(args []string, options ...Option) ([]string, error) {
 
 // Parse reads args, which does not include the program name. Positional
 // arguments are kept in Args in their original order; options may appear
-// before, between or after them. Registered BoolFunc callbacks run after a
+// before, between or after them. A "--" ends option parsing and keeps every
+// following argument positional. Registered BoolFunc callbacks run after a
 // successful scan.
 func (p *Parser) Parse(args []string) error {
 	p.args = nil
+	p.seen = make(map[string]bool)
 	if err := p.scan(args); err != nil {
 		return err
 	}
@@ -186,6 +192,12 @@ func (p *Parser) Args() []string {
 	return p.args
 }
 
+// Seen reports whether a spelling was present in the last successful Parse.
+// The name includes its dashes, for example "--port" or "-p".
+func (p *Parser) Seen(name string) bool {
+	return p.seen[name]
+}
+
 func (p *Parser) scan(args []string) error {
 	var lastValue Value
 	var lastName string
@@ -193,11 +205,17 @@ func (p *Parser) scan(args []string) error {
 		lastValue, lastName = value, name
 	}
 
-	for _, arg := range args {
+scan:
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
 		switch {
 		case lastValue != nil && lastValue.NextIsOption():
 			lastValue.SetValue(arg)
 			lastValue, lastName = nil, ""
+
+		case arg == "--":
+			p.args = append(p.args, args[index+1:]...)
+			break scan
 
 		case strings.HasPrefix(arg, "--") && strings.ContainsRune(arg, '='):
 			name, value, _ := strings.Cut(arg, "=")
@@ -205,17 +223,18 @@ func (p *Parser) scan(args []string) error {
 			if !ok {
 				return fmt.Errorf("unknown option: %v", name)
 			}
-			if option.NextIsOption() {
-				option.SetValue(value)
-			} else {
-				option.SetValue("")
+			if !option.NextIsOption() {
+				return fmt.Errorf("%s does not take a value", name)
 			}
+			option.SetValue(value)
+			p.seen[name] = true
 
 		case strings.HasPrefix(arg, "--"):
 			option, ok := p.options[arg]
 			if !ok {
 				return fmt.Errorf("unknown option: %v", arg)
 			}
+			p.seen[arg] = true
 			if option.NextIsOption() {
 				takeValue(option, arg)
 			} else {
@@ -229,6 +248,7 @@ func (p *Parser) scan(args []string) error {
 				if !ok {
 					return fmt.Errorf("unknown option: -%c", name[index])
 				}
+				p.seen["-"+name[index:index+1]] = true
 				if index == len(name)-1 && option.NextIsOption() {
 					takeValue(option, "-"+name[index:index+1])
 				} else {
@@ -287,11 +307,11 @@ func ParseLine(cmd string) []string {
 	return result
 }
 
+var defaultParser = New()
+
 // Options is the option table of the default parser used by the package-level
 // functions. Parse clears it after a successful run.
-var Options = make(map[string]Value)
-
-var defaultParser = &Parser{options: Options}
+var Options = defaultParser.options
 
 func StringVar(v *string, shortName string, longName string, defaultValue string) {
 	defaultParser.StringVar(v, shortName, longName, defaultValue)
@@ -337,10 +357,16 @@ func Parse() error {
 		return err
 	}
 	clear(Options)
+	clear(defaultParser.seen)
 	defaultParser.callbacks = nil
 	return nil
 }
 
 func Args() []string {
 	return defaultParser.Args()
+}
+
+// Seen reports whether a spelling was present in the last successful Parse.
+func Seen(name string) bool {
+	return defaultParser.Seen(name)
 }
