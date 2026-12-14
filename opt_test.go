@@ -254,6 +254,8 @@ type recordingValue struct {
 	text string
 }
 
+func (v *recordingValue) TakesValue() bool { return false }
+
 func (v *recordingValue) Set(text string) error {
 	v.text = text
 	return nil
@@ -262,7 +264,7 @@ func (v *recordingValue) Set(text string) error {
 func TestSwitchReceivesTrue(t *testing.T) {
 	parser := New()
 	value := new(recordingValue)
-	parser.register("--flag", value, false)
+	parser.register("--flag", value)
 	if err := parser.Parse([]string{"--flag"}); err != nil {
 		t.Fatal(err)
 	}

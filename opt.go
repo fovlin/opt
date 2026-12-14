@@ -7,9 +7,11 @@ import (
 	"strings"
 )
 
-// Value is a registered option. Parse calls Set with the option's text when
-// it appears; a bare switch receives "true".
+// Value is a registered option. TakesValue reports whether the option consumes
+// the next argument. Parse calls Set with the option's text when it appears;
+// a bare switch receives "true".
 type Value interface {
+	TakesValue() bool
 	Set(string) error
 }
 
@@ -77,31 +79,48 @@ func (v float64Value) Set(text string) error {
 	return nil
 }
 
+func (v stringValue) TakesValue() bool {
+	return true
+}
+
+func (v boolValue) TakesValue() bool {
+	return false
+}
+
+func (v intValue) TakesValue() bool {
+	return true
+}
+
+func (v uintValue) TakesValue() bool {
+	return true
+}
+
+func (v float64Value) TakesValue() bool {
+	return true
+}
+
 // Parser holds one independent option table. Separate parsers share no state,
 // so a program can parse global options and subcommand options in the same
 // process, or reuse a parser for every line of a REPL.
 type Parser struct {
-	options    map[string]Value
-	takesValue map[string]bool
-	callbacks  []func()
-	args       []string
-	seen       map[string]bool
+	options   map[string]Value
+	callbacks []func()
+	args      []string
+	seen      map[string]bool
 }
 
 func New() *Parser {
 	return &Parser{
-		options:    make(map[string]Value),
-		takesValue: make(map[string]bool),
-		seen:       make(map[string]bool),
+		options: make(map[string]Value),
+		seen:    make(map[string]bool),
 	}
 }
 
-func (p *Parser) register(name string, value Value, takesValue bool) {
+func (p *Parser) register(name string, value Value) {
 	if _, ok := p.options[name]; ok {
 		panic("duplicate registration parameter: " + name)
 	}
 	p.options[name] = value
-	p.takesValue[name] = takesValue
 }
 
 func (p *Parser) StringVar(v *string, shortName string, longName string, defaultValue string) {
@@ -118,7 +137,7 @@ func (p *Parser) ShortStringVar(v *string, name string, defaultValue string) {
 		panic("the length of the short parameter name must be equal to 1")
 	}
 	*v = defaultValue
-	p.register("-"+name, stringValue{value: v}, true)
+	p.register("-"+name, stringValue{value: v})
 }
 
 func (p *Parser) LongStringVar(v *string, name string, defaultValue string) {
@@ -126,7 +145,7 @@ func (p *Parser) LongStringVar(v *string, name string, defaultValue string) {
 		panic("the length of the long parameter name must be greater than 0")
 	}
 	*v = defaultValue
-	p.register("--"+name, stringValue{value: v}, true)
+	p.register("--"+name, stringValue{value: v})
 }
 
 func (p *Parser) BoolSwitch(v *bool, shortName string, longName string) {
@@ -142,14 +161,14 @@ func (p *Parser) ShortBoolSwitch(v *bool, name string) {
 	if len(name) != 1 {
 		panic("the length of the short parameter name must be equal to 1")
 	}
-	p.register("-"+name, boolValue{value: v}, false)
+	p.register("-"+name, boolValue{value: v})
 }
 
 func (p *Parser) LongBoolSwitch(v *bool, name string) {
 	if len(name) == 0 {
 		panic("the length of the long parameter name must be greater than 0")
 	}
-	p.register("--"+name, boolValue{value: v}, false)
+	p.register("--"+name, boolValue{value: v})
 }
 
 // registerValue adds value under its short and long names.
@@ -158,10 +177,10 @@ func (p *Parser) registerValue(value Value, shortName string, longName string) {
 		if len(shortName) != 1 {
 			panic("the length of the short parameter name must be equal to 1")
 		}
-		p.register("-"+shortName, value, true)
+		p.register("-"+shortName, value)
 	}
 	if longName != "" {
-		p.register("--"+longName, value, true)
+		p.register("--"+longName, value)
 	}
 }
 
@@ -275,7 +294,7 @@ func (p *Parser) longOption(rest []string, arg string) ([]string, error) {
 	p.seen[name] = true
 
 	switch {
-	case !p.takesValue[name]:
+	case !option.TakesValue():
 		text := "true"
 		if inline {
 			text = value
@@ -311,7 +330,7 @@ func (p *Parser) shortOptions(rest []string, arg string) ([]string, error) {
 		}
 		p.seen[name] = true
 
-		if !p.takesValue[name] {
+		if !option.TakesValue() {
 			if err := option.Set("true"); err != nil {
 				return nil, fmt.Errorf("%s: %w", name, err)
 			}
@@ -439,7 +458,6 @@ func Parse() error {
 		return err
 	}
 	clear(Options)
-	clear(defaultParser.takesValue)
 	defaultParser.callbacks = nil
 	return nil
 }
