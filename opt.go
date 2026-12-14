@@ -24,6 +24,21 @@ type BoolFlag struct {
 	Value      *bool
 }
 
+// intValue parses an int option.
+type intValue struct {
+	value *int
+}
+
+// uintValue parses a uint option.
+type uintValue struct {
+	value *uint
+}
+
+// float64Value parses a float64 option.
+type float64Value struct {
+	value *float64
+}
+
 func (stringValue StringFlag) Set(text string) error {
 	*stringValue.Value = text
 	return nil
@@ -38,12 +53,51 @@ func (boolValue BoolFlag) Set(text string) error {
 	return nil
 }
 
+func (v intValue) Set(text string) error {
+	number, err := strconv.Atoi(text)
+	if err != nil {
+		return err
+	}
+	*v.value = number
+	return nil
+}
+
+func (v uintValue) Set(text string) error {
+	number, err := strconv.ParseUint(text, 10, 0)
+	if err != nil {
+		return err
+	}
+	*v.value = uint(number)
+	return nil
+}
+
+func (v float64Value) Set(text string) error {
+	number, err := strconv.ParseFloat(text, 64)
+	if err != nil {
+		return err
+	}
+	*v.value = number
+	return nil
+}
+
 func (stringValue StringFlag) NextIsOption() bool {
 	return stringValue.NextOption
 }
 
 func (boolValue BoolFlag) NextIsOption() bool {
 	return boolValue.NextOption
+}
+
+func (v intValue) NextIsOption() bool {
+	return true
+}
+
+func (v uintValue) NextIsOption() bool {
+	return true
+}
+
+func (v float64Value) NextIsOption() bool {
+	return true
 }
 
 // Parser holds one independent option table. Separate parsers share no state,
@@ -116,60 +170,6 @@ func (p *Parser) LongBoolSwitch(v *bool, name string) {
 		panic("the length of the long parameter name must be greater than 0")
 	}
 	p.register("--"+name, BoolFlag{Value: v})
-}
-
-// intValue parses an int option.
-type intValue struct {
-	value *int
-}
-
-// uintValue parses a uint option.
-type uintValue struct {
-	value *uint
-}
-
-// float64Value parses a float64 option.
-type float64Value struct {
-	value *float64
-}
-
-func (v intValue) Set(text string) error {
-	number, err := strconv.Atoi(text)
-	if err != nil {
-		return err
-	}
-	*v.value = number
-	return nil
-}
-
-func (v uintValue) Set(text string) error {
-	number, err := strconv.ParseUint(text, 10, 0)
-	if err != nil {
-		return err
-	}
-	*v.value = uint(number)
-	return nil
-}
-
-func (v float64Value) Set(text string) error {
-	number, err := strconv.ParseFloat(text, 64)
-	if err != nil {
-		return err
-	}
-	*v.value = number
-	return nil
-}
-
-func (v intValue) NextIsOption() bool {
-	return true
-}
-
-func (v uintValue) NextIsOption() bool {
-	return true
-}
-
-func (v float64Value) NextIsOption() bool {
-	return true
 }
 
 // registerValue adds value under its short and long names.
