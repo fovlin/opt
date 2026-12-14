@@ -13,12 +13,12 @@ type Value interface {
 	Set(string) error
 }
 
-type StringFlag struct {
-	Value *string
+type stringValue struct {
+	value *string
 }
 
-type BoolFlag struct {
-	Value *bool
+type boolValue struct {
+	value *bool
 }
 
 // intValue parses an int option.
@@ -36,17 +36,17 @@ type float64Value struct {
 	value *float64
 }
 
-func (stringValue StringFlag) Set(text string) error {
-	*stringValue.Value = text
+func (v stringValue) Set(text string) error {
+	*v.value = text
 	return nil
 }
 
-func (boolValue BoolFlag) Set(text string) error {
-	value, err := strconv.ParseBool(text)
+func (v boolValue) Set(text string) error {
+	enabled, err := strconv.ParseBool(text)
 	if err != nil {
 		return err
 	}
-	*boolValue.Value = value
+	*v.value = enabled
 	return nil
 }
 
@@ -118,7 +118,7 @@ func (p *Parser) ShortStringVar(v *string, name string, defaultValue string) {
 		panic("the length of the short parameter name must be equal to 1")
 	}
 	*v = defaultValue
-	p.register("-"+name, StringFlag{Value: v}, true)
+	p.register("-"+name, stringValue{value: v}, true)
 }
 
 func (p *Parser) LongStringVar(v *string, name string, defaultValue string) {
@@ -126,7 +126,7 @@ func (p *Parser) LongStringVar(v *string, name string, defaultValue string) {
 		panic("the length of the long parameter name must be greater than 0")
 	}
 	*v = defaultValue
-	p.register("--"+name, StringFlag{Value: v}, true)
+	p.register("--"+name, stringValue{value: v}, true)
 }
 
 func (p *Parser) BoolSwitch(v *bool, shortName string, longName string) {
@@ -142,14 +142,14 @@ func (p *Parser) ShortBoolSwitch(v *bool, name string) {
 	if len(name) != 1 {
 		panic("the length of the short parameter name must be equal to 1")
 	}
-	p.register("-"+name, BoolFlag{Value: v}, false)
+	p.register("-"+name, boolValue{value: v}, false)
 }
 
 func (p *Parser) LongBoolSwitch(v *bool, name string) {
 	if len(name) == 0 {
 		panic("the length of the long parameter name must be greater than 0")
 	}
-	p.register("--"+name, BoolFlag{Value: v}, false)
+	p.register("--"+name, boolValue{value: v}, false)
 }
 
 // registerValue adds value under its short and long names.
