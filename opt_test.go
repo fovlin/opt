@@ -257,3 +257,26 @@ func TestTypedOptionRejectsInvalidText(t *testing.T) {
 		t.Fatalf("value changed on error: %d", count)
 	}
 }
+
+type recordingValue struct {
+	text string
+}
+
+func (v *recordingValue) NextIsOption() bool { return false }
+
+func (v *recordingValue) Set(text string) error {
+	v.text = text
+	return nil
+}
+
+func TestSwitchReceivesTrue(t *testing.T) {
+	parser := New()
+	value := new(recordingValue)
+	parser.register("--flag", value)
+	if err := parser.Parse([]string{"--flag"}); err != nil {
+		t.Fatal(err)
+	}
+	if value.text != "true" {
+		t.Fatalf("switch text = %q, want true", value.text)
+	}
+}

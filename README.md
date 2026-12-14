@@ -183,7 +183,7 @@ Switch if these help; otherwise there is no reason to migrate:
 A few deliberate trade-offs, documented here so they are not mistaken for oversights:
 
 - **Two ways to parse.** The package-level functions share one default parser and `Parse` clears it afterwards, which keeps the original single-command usage working. A `Parser` keeps its table across calls; use one when several option tables are parsed in the same process.
-- **Boolean switches take no value.** `BoolFlag.SetValue` consumes no argument and exists only to satisfy the `Value` interface — a boolean switch has no "value", so arguments never pass through it. `--flag=false` is reported as an error instead of being treated as true.
+- **Boolean switches take no value.** A bare switch is passed to `BoolFlag.Set` as `true`, and `--flag=false` is reported as an error instead of being treated as true.
 - **`--` is a hard separator.** Later tokens are never inspected, even if they look like options.
 - **Typed values parse themselves.** `--count many` fails during `Parse` with the option name attached, and the variable keeps its previous value.
 - **`Seen` is per parse.** It records the spellings used in the last successful `Parse`, which lets callers tell an unset option from one given an empty value.

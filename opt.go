@@ -8,10 +8,11 @@ import (
 	"time"
 )
 
-// Value is a registered option. Parse calls SetValue when the option appears.
+// Value is a registered option. Parse calls Set with the option's text when
+// it appears; switches receive "true".
 type Value interface {
 	NextIsOption() bool
-	SetValue(string) error
+	Set(string) error
 }
 
 type StringFlag struct {
@@ -24,13 +25,17 @@ type BoolFlag struct {
 	Value      *bool
 }
 
-func (stringValue StringFlag) SetValue(arg string) error {
-	*stringValue.Value = arg
+func (stringValue StringFlag) Set(text string) error {
+	*stringValue.Value = text
 	return nil
 }
 
-func (boolValue BoolFlag) SetValue(string) error {
-	*boolValue.Value = true
+func (boolValue BoolFlag) Set(text string) error {
+	value, err := strconv.ParseBool(text)
+	if err != nil {
+		return err
+	}
+	*boolValue.Value = value
 	return nil
 }
 
@@ -124,7 +129,7 @@ func (s scalar[T]) NextIsOption() bool {
 	return true
 }
 
-func (s scalar[T]) SetValue(text string) error {
+func (s scalar[T]) Set(text string) error {
 	value, err := s.parse(text)
 	if err != nil {
 		return err
@@ -342,18 +347,18 @@ func (p *Parser) longOption(rest []string, arg string) ([]string, error) {
 		if inline {
 			return nil, fmt.Errorf("%s does not take a value", name)
 		}
-		if err := option.SetValue(""); err != nil {
+		if err := option.Set("true"); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	case inline:
-		if err := option.SetValue(value); err != nil {
+		if err := option.Set(value); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	default:
 		if len(rest) == 0 {
 			return nil, fmt.Errorf("missing value for %s", name)
 		}
-		if err := option.SetValue(rest[0]); err != nil {
+		if err := option.Set(rest[0]); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		return rest[1:], nil
@@ -373,7 +378,7 @@ func (p *Parser) shortOptions(rest []string, arg string) ([]string, error) {
 		}
 		p.seen[name] = true
 		if index < len(cluster)-1 || !option.NextIsOption() {
-			if err := option.SetValue(""); err != nil {
+			if err := option.Set("true"); err != nil {
 				return nil, fmt.Errorf("%s: %w", name, err)
 			}
 			continue
@@ -381,7 +386,7 @@ func (p *Parser) shortOptions(rest []string, arg string) ([]string, error) {
 		if len(rest) == 0 {
 			return nil, fmt.Errorf("missing value for %s", name)
 		}
-		if err := option.SetValue(rest[0]); err != nil {
+		if err := option.Set(rest[0]); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		return rest[1:], nil
