@@ -119,64 +119,90 @@ func (p *Parser) LongBoolSwitch(v *bool, name string) {
 	p.register("--"+name, BoolFlag{Value: v})
 }
 
-// scalar is a value option parsed from text, used by the typed Var helpers.
-type scalar[T any] struct {
-	value *T
-	parse func(string) (T, error)
+// parsedValue is a value option whose text is converted by set.
+type parsedValue struct {
+	set func(string) error
 }
 
-func (s scalar[T]) NextIsOption() bool {
+func (v parsedValue) NextIsOption() bool {
 	return true
 }
 
-func (s scalar[T]) Set(text string) error {
-	value, err := s.parse(text)
-	if err != nil {
-		return err
-	}
-	*s.value = value
-	return nil
+func (v parsedValue) Set(text string) error {
+	return v.set(text)
 }
 
-func valueVar[T any](p *Parser, v *T, shortName string, longName string, defaultValue T, parse func(string) (T, error)) {
+// valueVar registers value under its short and long names.
+func (p *Parser) valueVar(value Value, shortName string, longName string) {
 	if shortName != "" {
 		if len(shortName) != 1 {
 			panic("the length of the short parameter name must be equal to 1")
 		}
-		*v = defaultValue
-		p.register("-"+shortName, scalar[T]{value: v, parse: parse})
+		p.register("-"+shortName, value)
 	}
 	if longName != "" {
-		*v = defaultValue
-		p.register("--"+longName, scalar[T]{value: v, parse: parse})
+		p.register("--"+longName, value)
 	}
 }
 
 func (p *Parser) IntVar(v *int, shortName string, longName string, defaultValue int) {
-	valueVar(p, v, shortName, longName, defaultValue, strconv.Atoi)
+	*v = defaultValue
+	p.valueVar(parsedValue{set: func(text string) error {
+		number, err := strconv.Atoi(text)
+		if err != nil {
+			return err
+		}
+		*v = number
+		return nil
+	}}, shortName, longName)
 }
 
 func (p *Parser) Int64Var(v *int64, shortName string, longName string, defaultValue int64) {
-	valueVar(p, v, shortName, longName, defaultValue, func(text string) (int64, error) {
-		return strconv.ParseInt(text, 10, 64)
-	})
+	*v = defaultValue
+	p.valueVar(parsedValue{set: func(text string) error {
+		number, err := strconv.ParseInt(text, 10, 64)
+		if err != nil {
+			return err
+		}
+		*v = number
+		return nil
+	}}, shortName, longName)
 }
 
 func (p *Parser) UintVar(v *uint, shortName string, longName string, defaultValue uint) {
-	valueVar(p, v, shortName, longName, defaultValue, func(text string) (uint, error) {
-		value, err := strconv.ParseUint(text, 10, 0)
-		return uint(value), err
-	})
+	*v = defaultValue
+	p.valueVar(parsedValue{set: func(text string) error {
+		number, err := strconv.ParseUint(text, 10, 0)
+		if err != nil {
+			return err
+		}
+		*v = uint(number)
+		return nil
+	}}, shortName, longName)
 }
 
 func (p *Parser) Float64Var(v *float64, shortName string, longName string, defaultValue float64) {
-	valueVar(p, v, shortName, longName, defaultValue, func(text string) (float64, error) {
-		return strconv.ParseFloat(text, 64)
-	})
+	*v = defaultValue
+	p.valueVar(parsedValue{set: func(text string) error {
+		number, err := strconv.ParseFloat(text, 64)
+		if err != nil {
+			return err
+		}
+		*v = number
+		return nil
+	}}, shortName, longName)
 }
 
 func (p *Parser) DurationVar(v *time.Duration, shortName string, longName string, defaultValue time.Duration) {
-	valueVar(p, v, shortName, longName, defaultValue, time.ParseDuration)
+	*v = defaultValue
+	p.valueVar(parsedValue{set: func(text string) error {
+		duration, err := time.ParseDuration(text)
+		if err != nil {
+			return err
+		}
+		*v = duration
+		return nil
+	}}, shortName, longName)
 }
 
 func (p *Parser) BoolFunc(shortName string, longName string, function func()) {
@@ -366,8 +392,8 @@ func (p *Parser) longOption(rest []string, arg string) ([]string, error) {
 	return rest, nil
 }
 
-// shortOptions parses a cluster such as "-abc". Only the last option of the
-// cluster can take the next argument as its value.
+// shortOptions parses a cluster such as "-abc". A value option ends the
+// cluster: "-p8080" and "-p 8080" both set p to "8080".
 func (p *Parser) shortOptions(rest []string, arg string) ([]string, error) {
 	cluster := arg[1:]
 	for index := 0; index < len(cluster); index++ {
@@ -377,19 +403,26 @@ func (p *Parser) shortOptions(rest []string, arg string) ([]string, error) {
 			return nil, fmt.Errorf("unknown option: %s", name)
 		}
 		p.seen[name] = true
-		if index < len(cluster)-1 || !option.NextIsOption() {
+
+		if !option.NextIsOption() {
 			if err := option.Set("true"); err != nil {
 				return nil, fmt.Errorf("%s: %w", name, err)
 			}
 			continue
 		}
-		if len(rest) == 0 {
-			return nil, fmt.Errorf("missing value for %s", name)
+
+		value := cluster[index+1:]
+		if value == "" {
+			if len(rest) == 0 {
+				return nil, fmt.Errorf("missing value for %s", name)
+			}
+			value = rest[0]
+			rest = rest[1:]
 		}
-		if err := option.Set(rest[0]); err != nil {
+		if err := option.Set(value); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		return rest[1:], nil
+		return rest, nil
 	}
 	return rest, nil
 }

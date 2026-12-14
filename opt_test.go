@@ -280,3 +280,34 @@ func TestSwitchReceivesTrue(t *testing.T) {
 		t.Fatalf("switch text = %q, want true", value.text)
 	}
 }
+
+func TestShortOptionsAttachValues(t *testing.T) {
+	for _, args := range [][]string{
+		{"-p8080"},
+		{"-p", "8080"},
+	} {
+		parser := New()
+		var port string
+		parser.StringVar(&port, "p", "port", "80")
+		if err := parser.Parse(args); err != nil {
+			t.Fatalf("Parse(%v): %v", args, err)
+		}
+		if port != "8080" {
+			t.Fatalf("Parse(%v) gave port %q", args, port)
+		}
+	}
+}
+
+func TestShortOptionsStopAtValueOption(t *testing.T) {
+	parser := New()
+	var first string
+	var second bool
+	parser.StringVar(&first, "a", "", "A")
+	parser.BoolSwitch(&second, "b", "")
+	if err := parser.Parse([]string{"-ab"}); err != nil {
+		t.Fatal(err)
+	}
+	if first != "b" || second {
+		t.Fatalf("first=%q second=%v", first, second)
+	}
+}
