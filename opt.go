@@ -156,6 +156,30 @@ func (p *Parser) IntVar(v *int, shortName string, longName string, defaultValue 
 	}}, shortName, longName)
 }
 
+func (p *Parser) UintVar(v *uint, shortName string, longName string, defaultValue uint) {
+	*v = defaultValue
+	p.valueVar(parsedValue{set: func(text string) error {
+		number, err := strconv.ParseUint(text, 10, 0)
+		if err != nil {
+			return err
+		}
+		*v = uint(number)
+		return nil
+	}}, shortName, longName)
+}
+
+func (p *Parser) Float64Var(v *float64, shortName string, longName string, defaultValue float64) {
+	*v = defaultValue
+	p.valueVar(parsedValue{set: func(text string) error {
+		number, err := strconv.ParseFloat(text, 64)
+		if err != nil {
+			return err
+		}
+		*v = number
+		return nil
+	}}, shortName, longName)
+}
+
 func (p *Parser) BoolFunc(shortName string, longName string, function func()) {
 	var boolValue bool
 	if shortName != "" {
@@ -207,6 +231,20 @@ func Func(shortName string, longName string, function func()) Option {
 func Int(v *int, shortName string, longName string, defaultValue int) Option {
 	return func(p *Parser) {
 		p.IntVar(v, shortName, longName, defaultValue)
+	}
+}
+
+// Uint describes a uint option.
+func Uint(v *uint, shortName string, longName string, defaultValue uint) Option {
+	return func(p *Parser) {
+		p.UintVar(v, shortName, longName, defaultValue)
+	}
+}
+
+// Float64 describes a float64 option.
+func Float64(v *float64, shortName string, longName string, defaultValue float64) Option {
+	return func(p *Parser) {
+		p.Float64Var(v, shortName, longName, defaultValue)
 	}
 }
 
@@ -437,6 +475,14 @@ func LongBoolFunc(longName string, function func()) {
 
 func IntVar(v *int, shortName string, longName string, defaultValue int) {
 	defaultParser.IntVar(v, shortName, longName, defaultValue)
+}
+
+func UintVar(v *uint, shortName string, longName string, defaultValue uint) {
+	defaultParser.UintVar(v, shortName, longName, defaultValue)
+}
+
+func Float64Var(v *float64, shortName string, longName string, defaultValue float64) {
+	defaultParser.Float64Var(v, shortName, longName, defaultValue)
 }
 
 // Parse parses os.Args with the default parser. Registration and callbacks are

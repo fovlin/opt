@@ -218,13 +218,17 @@ func TestParserRejectsValueOnSwitch(t *testing.T) {
 func TestTypedOptions(t *testing.T) {
 	parser := New()
 	var count int
+	var ratio float64
+	var workers uint
 	parser.IntVar(&count, "", "count", 1)
+	parser.Float64Var(&ratio, "", "ratio", 0.5)
+	parser.UintVar(&workers, "", "workers", 4)
 
-	if err := parser.Parse([]string{"--count", "7"}); err != nil {
+	if err := parser.Parse([]string{"--count", "7", "--ratio=2.5", "--workers", "8"}); err != nil {
 		t.Fatal(err)
 	}
-	if count != 7 {
-		t.Fatalf("count=%d", count)
+	if count != 7 || ratio != 2.5 || workers != 8 {
+		t.Fatalf("count=%d ratio=%v workers=%d", count, ratio, workers)
 	}
 	if !parser.Seen("--count") {
 		t.Fatal("typed option was not recorded as seen")
