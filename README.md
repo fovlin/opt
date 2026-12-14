@@ -11,15 +11,14 @@ The standard `flag` package follows a `-flag value` convention that feels awkwar
 - **`--key=value` support** — equals-form long options are handled directly
 - **Boolean switches never swallow arguments** — the token after `-v` is never mistaken for its value; it goes to `Args`
 - **Boolean switches can trigger functions** — `BoolFunc` binds an option to an action
+- **Independent parsers** — every `Parser` owns its option table, so one process can parse global options, subcommand options and REPL commands without shared state
 - **Zero dependencies** — standard library only
 
 ## Install
 
 ```bash
-go get github.com/fovlin/raes
+go get github.com/fovlin/opt
 ```
-
-> If you want to reference this repository directly, the module path in `go.mod` is `opt`; use a local `replace` directive.
 
 ## Quick start
 
@@ -30,7 +29,7 @@ import (
 	"fmt"
 	"os"
 
-	"acovia.net/opt"
+	"github.com/fovlin/opt"
 )
 
 func main() {
@@ -40,16 +39,16 @@ func main() {
 		name    string
 	)
 
-	opt.BoolSwitch(&verbose, "v", "verbose")
-	opt.StringVar(&output, "o", "output", "out.bin")
-	opt.StringVar(&name, "", "name", "") // long option only
-
-	opt.BoolFunc("h", "help", func() {
+	parser := opt.New()
+	parser.BoolSwitch(&verbose, "v", "verbose")
+	parser.StringVar(&output, "o", "output", "out.bin")
+	parser.StringVar(&name, "", "name", "") // long option only
+	parser.BoolFunc("h", "help", func() {
 		fmt.Println("usage: app [-v] [-o dir] [--name n] files...")
 		os.Exit(0)
 	})
 
-	if err := opt.Parse(); err != nil {
+	if err := parser.Parse(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -57,7 +56,7 @@ func main() {
 	fmt.Println("verbose:", verbose)
 	fmt.Println("output :", output)
 	fmt.Println("name   :", name)
-	fmt.Println("args   :", opt.Args)
+	fmt.Println("args   :", parser.Args())
 }
 ```
 
@@ -69,17 +68,35 @@ name   : demo
 args   : [a.txt b.txt]
 ```
 
+For programs with a single option table, the package-level functions work the
+same way and parse `os.Args`:
+
+```go
+opt.StringVar(&output, "o", "output", "out.bin")
+if err := opt.Parse(); err != nil { ... }
+fmt.Println(opt.Args())
+```
+
 ## API
 
+### Parsers
+
+| Function | Description |
+| --- | --- |
+| `New() *Parser` | Create an independent, reusable option table |
+
 ### Registration
+
+Every function below is a method on `*Parser`; the package-level functions of
+the same name delegate to a shared default parser.
 
 | Function | Description |
 | --- | --- |
 | `StringVar(&v, short, long, def)` | Register a string option with both short and long names |
-| `ShortStringVar(&v, name, def)` | Register a short option only (`-name`) |
-| `LongStringVar(&v, name, def)` | Register a long option only (`--name`) |
+| `ShortStringVar(&v, name, def)` | Register a short string option only (`-n`) |
+| `LongStringVar(&v, name, def)` | Register a long string option only (`--name`) |
 | `BoolSwitch(&v, short, long)` | Register a boolean switch with both short and long names |
-| `ShortBoolSwitch(&v, name)` | Register a short boolean switch only (`-name`) |
+| `ShortBoolSwitch(&v, name)` | Register a short boolean switch only (`-n`) |
 | `LongBoolSwitch(&v, name)` | Register a long boolean switch only (`--name`) |
 | `BoolFunc(short, long, fn)` | Register a boolean switch that calls `fn` when set |
 
@@ -87,14 +104,11 @@ args   : [a.txt b.txt]
 
 | Function | Description |
 | --- | --- |
-| `Parse() error` | Parse `os.Args`, collect positional arguments into `Args`, and run the callbacks registered by `BoolFunc` |
-
-### Variables
-
-| Variable | Description |
-| --- | --- |
-| `Args` | Positional arguments remaining after `Parse()` |
-| `Options` | Table of registered options (`map[string]Value`) |
+| `(*Parser).Parse(args []string) error` | Parse the arguments after the program name |
+| `(*Parser).Args() []string` | Positional arguments from the last successful parse |
+| `Parse() error` | Parse `os.Args` with the default parser |
+| `Args() []string` | Positional arguments of the default parser |
+| `ParseLine(line string) []string` | Split a command line with quotes and escapes |
 
 ## Differences from the standard `flag` package
 
@@ -113,10 +127,11 @@ Switch if these help; otherwise there is no reason to migrate:
 
 A few deliberate trade-offs, documented here so they are not mistaken for oversights:
 
-- **`Parse()` parses once.** Like the standard `flag` package, the option table and callback list are package-level state that `Parse()` clears at the end. Calling it repeatedly in one process is outside the design.
+- **Parsers are independent.** Registration, callbacks and positional arguments belong to a `Parser`, not to the package. Reusing one parser for repeated parses (a REPL, for example) is supported; the option table persists across calls.
 - **Boolean switches take no value.** `BoolFlag.SetValue` consumes no argument and exists only to satisfy the `Value` interface — a boolean switch has no "value", so arguments never pass through it.
-- **The program name is not parsed.** Scanning starts at `os.Args[1:]`, so the executable path never leaks into `Args`.
+- **The program name is not parsed.** `Parse` expects the arguments after the executable path, and the package-level `Parse()` scans `os.Args[1:]`, so the executable path never leaks into `Args`.
 - **Unknown options are an error.** No silent ignoring — a typo fails loudly instead of looking like it worked.
+- **A missing value is an error.** `--port` at the end of the argument list fails instead of being dropped.
 
 ## License
 
