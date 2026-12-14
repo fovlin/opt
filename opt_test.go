@@ -187,12 +187,24 @@ func TestParserStopsAtSeparator(t *testing.T) {
 	}
 }
 
-func TestParserRejectsValueOnSwitch(t *testing.T) {
+func TestSwitchAcceptsBooleanValue(t *testing.T) {
 	parser := New()
-	var force bool
-	parser.BoolSwitch(&force, "", "force")
-	if err := parser.Parse([]string{"--force=false"}); err == nil {
-		t.Fatal("boolean switch with a value was accepted")
+	var enabled bool
+	parser.BoolSwitch(&enabled, "", "enabled")
+	if err := parser.Parse([]string{"--enabled=false"}); err != nil {
+		t.Fatal(err)
+	}
+	if enabled {
+		t.Fatal("false did not turn the switch off")
+	}
+	if err := parser.Parse([]string{"--enabled"}); err != nil {
+		t.Fatal(err)
+	}
+	if !enabled {
+		t.Fatal("bare switch did not turn it on")
+	}
+	if err := parser.Parse([]string{"--enabled=maybe"}); err == nil {
+		t.Fatal("invalid boolean was accepted")
 	}
 }
 

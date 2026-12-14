@@ -8,7 +8,7 @@ import (
 )
 
 // Value is a registered option. Parse calls Set with the option's text when
-// it appears; switches receive "true".
+// it appears; a bare switch receives "true".
 type Value interface {
 	Set(string) error
 }
@@ -276,10 +276,11 @@ func (p *Parser) longOption(rest []string, arg string) ([]string, error) {
 
 	switch {
 	case !p.takesValue[name]:
+		text := "true"
 		if inline {
-			return nil, fmt.Errorf("%s does not take a value", name)
+			text = value
 		}
-		if err := option.Set("true"); err != nil {
+		if err := option.Set(text); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	case inline:
