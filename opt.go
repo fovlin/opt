@@ -198,113 +198,129 @@ func (p *Parser) Seen(name string) bool {
 	return p.seen[name]
 }
 
+// scan walks the argument list from left to right. Options may be
+// interspersed with positional arguments, and "--" ends option parsing.
 func (p *Parser) scan(args []string) error {
-	var lastValue Value
-	var lastName string
-	takeValue := func(value Value, name string) {
-		lastValue, lastName = value, name
-	}
+	for len(args) > 0 {
+		arg := args[0]
+		args = args[1:]
 
-scan:
-	for index := 0; index < len(args); index++ {
-		arg := args[index]
 		switch {
-		case lastValue != nil && lastValue.NextIsOption():
-			lastValue.SetValue(arg)
-			lastValue, lastName = nil, ""
-
 		case arg == "--":
-			p.args = append(p.args, args[index+1:]...)
-			break scan
-
-		case strings.HasPrefix(arg, "--") && strings.ContainsRune(arg, '='):
-			name, value, _ := strings.Cut(arg, "=")
-			option, ok := p.options[name]
-			if !ok {
-				return fmt.Errorf("unknown option: %v", name)
-			}
-			if !option.NextIsOption() {
-				return fmt.Errorf("%s does not take a value", name)
-			}
-			option.SetValue(value)
-			p.seen[name] = true
-
+			p.args = append(p.args, args...)
+			return nil
 		case strings.HasPrefix(arg, "--"):
-			option, ok := p.options[arg]
-			if !ok {
-				return fmt.Errorf("unknown option: %v", arg)
+			rest, err := p.longOption(args, arg)
+			if err != nil {
+				return err
 			}
-			p.seen[arg] = true
-			if option.NextIsOption() {
-				takeValue(option, arg)
-			} else {
-				option.SetValue("")
-			}
-
+			args = rest
 		case strings.HasPrefix(arg, "-") && arg != "-":
-			name := arg[1:]
-			for index := 0; index < len(name); index++ {
-				option, ok := p.options["-"+name[index:index+1]]
-				if !ok {
-					return fmt.Errorf("unknown option: -%c", name[index])
-				}
-				p.seen["-"+name[index:index+1]] = true
-				if index == len(name)-1 && option.NextIsOption() {
-					takeValue(option, "-"+name[index:index+1])
-				} else {
-					option.SetValue("")
-				}
+			rest, err := p.shortOptions(args, arg)
+			if err != nil {
+				return err
 			}
-
+			args = rest
 		default:
 			p.args = append(p.args, arg)
 		}
 	}
-	if lastValue != nil {
-		return fmt.Errorf("missing value for %v", lastName)
-	}
 	return nil
+}
+
+// longOption parses one "--name" or "--name=value" and returns the arguments
+// left after consuming the option and, if needed, its value.
+func (p *Parser) longOption(rest []string, arg string) ([]string, error) {
+	name, value, inline := strings.Cut(arg, "=")
+	option, ok := p.options[name]
+	if !ok {
+		return nil, fmt.Errorf("unknown option: %s", name)
+	}
+	p.seen[name] = true
+
+	switch {
+	case !option.NextIsOption():
+		if inline {
+			return nil, fmt.Errorf("%s does not take a value", name)
+		}
+		option.SetValue("")
+	case inline:
+		option.SetValue(value)
+	default:
+		if len(rest) == 0 {
+			return nil, fmt.Errorf("missing value for %s", name)
+		}
+		option.SetValue(rest[0])
+		return rest[1:], nil
+	}
+	return rest, nil
+}
+
+// shortOptions parses a cluster such as "-abc". Only the last option of the
+// cluster can take the next argument as its value.
+func (p *Parser) shortOptions(rest []string, arg string) ([]string, error) {
+	cluster := arg[1:]
+	for index := 0; index < len(cluster); index++ {
+		name := "-" + cluster[index:index+1]
+		option, ok := p.options[name]
+		if !ok {
+			return nil, fmt.Errorf("unknown option: %s", name)
+		}
+		p.seen[name] = true
+		if index < len(cluster)-1 || !option.NextIsOption() {
+			option.SetValue("")
+			continue
+		}
+		if len(rest) == 0 {
+			return nil, fmt.Errorf("missing value for %s", name)
+		}
+		option.SetValue(rest[0])
+		return rest[1:], nil
+	}
+	return rest, nil
 }
 
 // ParseLine splits a command line into arguments. Single and double quotes
 // group words, and a backslash escapes the next character outside single
 // quotes.
 func ParseLine(cmd string) []string {
-	var str string
-	var result []string
-	var escape, sinQuo, douQuo bool
-
-	for _, char := range cmd {
-		switch {
-		case escape:
-			escape = false
-			str += string(char)
-
-		case char == '\\' && !sinQuo:
-			escape = true
-
-		case char == '\'' && !douQuo:
-			sinQuo = !sinQuo
-
-		case char == '"' && !sinQuo:
-			douQuo = !douQuo
-
-		case (char == ' ' || char == '\t') && !sinQuo && !douQuo:
-			if len(str) != 0 {
-				result = append(result, str)
-			}
-			str = ""
-
-		default:
-			str += string(char)
+	var (
+		args    []string
+		current strings.Builder
+		quote   rune
+		escaped bool
+	)
+	flush := func() {
+		if current.Len() > 0 {
+			args = append(args, current.String())
+			current.Reset()
 		}
 	}
 
-	if len(str) != 0 {
-		result = append(result, str)
+	for _, char := range cmd {
+		switch {
+		case escaped:
+			current.WriteRune(char)
+			escaped = false
+		case char == '\\' && quote != '\'':
+			escaped = true
+		case quote != 0:
+			if char == quote {
+				quote = 0
+			} else {
+				current.WriteRune(char)
+			}
+		case char == '"' || char == '\'':
+			quote = char
+		case char == ' ' || char == '\t':
+			flush()
+		default:
+			current.WriteRune(char)
+		}
 	}
 
-	return result
+	flush()
+	return args
 }
 
 var defaultParser = New()
