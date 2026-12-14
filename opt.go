@@ -118,21 +118,62 @@ func (p *Parser) LongBoolSwitch(v *bool, name string) {
 	p.register("--"+name, BoolFlag{Value: v})
 }
 
-// parsedValue is a value option whose text is converted by set.
-type parsedValue struct {
-	set func(string) error
+// intValue parses an int option.
+type intValue struct {
+	value *int
 }
 
-func (v parsedValue) NextIsOption() bool {
+func (v intValue) NextIsOption() bool {
 	return true
 }
 
-func (v parsedValue) Set(text string) error {
-	return v.set(text)
+func (v intValue) Set(text string) error {
+	number, err := strconv.Atoi(text)
+	if err != nil {
+		return err
+	}
+	*v.value = number
+	return nil
 }
 
-// valueVar registers value under its short and long names.
-func (p *Parser) valueVar(value Value, shortName string, longName string) {
+// uintValue parses a uint option.
+type uintValue struct {
+	value *uint
+}
+
+func (v uintValue) NextIsOption() bool {
+	return true
+}
+
+func (v uintValue) Set(text string) error {
+	number, err := strconv.ParseUint(text, 10, 0)
+	if err != nil {
+		return err
+	}
+	*v.value = uint(number)
+	return nil
+}
+
+// float64Value parses a float64 option.
+type float64Value struct {
+	value *float64
+}
+
+func (v float64Value) NextIsOption() bool {
+	return true
+}
+
+func (v float64Value) Set(text string) error {
+	number, err := strconv.ParseFloat(text, 64)
+	if err != nil {
+		return err
+	}
+	*v.value = number
+	return nil
+}
+
+// registerValue adds value under its short and long names.
+func (p *Parser) registerValue(value Value, shortName string, longName string) {
 	if shortName != "" {
 		if len(shortName) != 1 {
 			panic("the length of the short parameter name must be equal to 1")
@@ -144,40 +185,22 @@ func (p *Parser) valueVar(value Value, shortName string, longName string) {
 	}
 }
 
+// IntVar registers an int option.
 func (p *Parser) IntVar(v *int, shortName string, longName string, defaultValue int) {
 	*v = defaultValue
-	p.valueVar(parsedValue{set: func(text string) error {
-		number, err := strconv.Atoi(text)
-		if err != nil {
-			return err
-		}
-		*v = number
-		return nil
-	}}, shortName, longName)
+	p.registerValue(intValue{value: v}, shortName, longName)
 }
 
+// UintVar registers a uint option.
 func (p *Parser) UintVar(v *uint, shortName string, longName string, defaultValue uint) {
 	*v = defaultValue
-	p.valueVar(parsedValue{set: func(text string) error {
-		number, err := strconv.ParseUint(text, 10, 0)
-		if err != nil {
-			return err
-		}
-		*v = uint(number)
-		return nil
-	}}, shortName, longName)
+	p.registerValue(uintValue{value: v}, shortName, longName)
 }
 
+// Float64Var registers a float64 option.
 func (p *Parser) Float64Var(v *float64, shortName string, longName string, defaultValue float64) {
 	*v = defaultValue
-	p.valueVar(parsedValue{set: func(text string) error {
-		number, err := strconv.ParseFloat(text, 64)
-		if err != nil {
-			return err
-		}
-		*v = number
-		return nil
-	}}, shortName, longName)
+	p.registerValue(float64Value{value: v}, shortName, longName)
 }
 
 func (p *Parser) BoolFunc(shortName string, longName string, function func()) {
