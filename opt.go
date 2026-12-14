@@ -5,7 +5,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // Value is a registered option. Parse calls Set with the option's text when
@@ -157,54 +156,6 @@ func (p *Parser) IntVar(v *int, shortName string, longName string, defaultValue 
 	}}, shortName, longName)
 }
 
-func (p *Parser) Int64Var(v *int64, shortName string, longName string, defaultValue int64) {
-	*v = defaultValue
-	p.valueVar(parsedValue{set: func(text string) error {
-		number, err := strconv.ParseInt(text, 10, 64)
-		if err != nil {
-			return err
-		}
-		*v = number
-		return nil
-	}}, shortName, longName)
-}
-
-func (p *Parser) UintVar(v *uint, shortName string, longName string, defaultValue uint) {
-	*v = defaultValue
-	p.valueVar(parsedValue{set: func(text string) error {
-		number, err := strconv.ParseUint(text, 10, 0)
-		if err != nil {
-			return err
-		}
-		*v = uint(number)
-		return nil
-	}}, shortName, longName)
-}
-
-func (p *Parser) Float64Var(v *float64, shortName string, longName string, defaultValue float64) {
-	*v = defaultValue
-	p.valueVar(parsedValue{set: func(text string) error {
-		number, err := strconv.ParseFloat(text, 64)
-		if err != nil {
-			return err
-		}
-		*v = number
-		return nil
-	}}, shortName, longName)
-}
-
-func (p *Parser) DurationVar(v *time.Duration, shortName string, longName string, defaultValue time.Duration) {
-	*v = defaultValue
-	p.valueVar(parsedValue{set: func(text string) error {
-		duration, err := time.ParseDuration(text)
-		if err != nil {
-			return err
-		}
-		*v = duration
-		return nil
-	}}, shortName, longName)
-}
-
 func (p *Parser) BoolFunc(shortName string, longName string, function func()) {
 	var boolValue bool
 	if shortName != "" {
@@ -256,34 +207,6 @@ func Func(shortName string, longName string, function func()) Option {
 func Int(v *int, shortName string, longName string, defaultValue int) Option {
 	return func(p *Parser) {
 		p.IntVar(v, shortName, longName, defaultValue)
-	}
-}
-
-// Int64 describes an int64 option.
-func Int64(v *int64, shortName string, longName string, defaultValue int64) Option {
-	return func(p *Parser) {
-		p.Int64Var(v, shortName, longName, defaultValue)
-	}
-}
-
-// Uint describes an uint option.
-func Uint(v *uint, shortName string, longName string, defaultValue uint) Option {
-	return func(p *Parser) {
-		p.UintVar(v, shortName, longName, defaultValue)
-	}
-}
-
-// Float64 describes a float64 option.
-func Float64(v *float64, shortName string, longName string, defaultValue float64) Option {
-	return func(p *Parser) {
-		p.Float64Var(v, shortName, longName, defaultValue)
-	}
-}
-
-// Duration describes a time.Duration option.
-func Duration(v *time.Duration, shortName string, longName string, defaultValue time.Duration) Option {
-	return func(p *Parser) {
-		p.DurationVar(v, shortName, longName, defaultValue)
 	}
 }
 
@@ -514,22 +437,6 @@ func LongBoolFunc(longName string, function func()) {
 
 func IntVar(v *int, shortName string, longName string, defaultValue int) {
 	defaultParser.IntVar(v, shortName, longName, defaultValue)
-}
-
-func Int64Var(v *int64, shortName string, longName string, defaultValue int64) {
-	defaultParser.Int64Var(v, shortName, longName, defaultValue)
-}
-
-func UintVar(v *uint, shortName string, longName string, defaultValue uint) {
-	defaultParser.UintVar(v, shortName, longName, defaultValue)
-}
-
-func Float64Var(v *float64, shortName string, longName string, defaultValue float64) {
-	defaultParser.Float64Var(v, shortName, longName, defaultValue)
-}
-
-func DurationVar(v *time.Duration, shortName string, longName string, defaultValue time.Duration) {
-	defaultParser.DurationVar(v, shortName, longName, defaultValue)
 }
 
 // Parse parses os.Args with the default parser. Registration and callbacks are

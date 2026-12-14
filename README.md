@@ -12,7 +12,7 @@ The standard `flag` package follows a `-flag value` convention that feels awkwar
 - **Boolean switches never swallow arguments** — the token after `-v` is never mistaken for its value; it goes to `Args`
 - **Boolean switches can trigger functions** — `BoolFunc` binds an option to an action
 - **`--` ends option parsing** — everything after it is a positional argument
-- **Typed values** — `int`, `int64`, `uint`, `float64` and `time.Duration` options parse their own text
+- **Typed values** — `int` options parse their own text
 - **`Seen` reports what was given** — distinguish "not passed" from "passed an empty value"
 - **Independent parsers** — every `Parser` owns its option table, so one process can parse global options, subcommand options and REPL commands without shared state
 - **Zero dependencies** — standard library only
@@ -122,10 +122,6 @@ fmt.Println(parser.Args())
 | `Bool(&v, short, long)` | Boolean switch with both names |
 | `Func(short, long, fn)` | Boolean switch that calls `fn` when set |
 | `Int(&v, short, long, def)` | `int` option |
-| `Int64(&v, short, long, def)` | `int64` option |
-| `Uint(&v, short, long, def)` | `uint` option |
-| `Float64(&v, short, long, def)` | `float64` option |
-| `Duration(&v, short, long, def)` | `time.Duration` option |
 
 ### Registration
 
@@ -142,10 +138,6 @@ the same name delegate to the shared default parser.
 | `LongBoolSwitch(&v, name)` | Register a long boolean switch only (`--name`) |
 | `BoolFunc(short, long, fn)` | Register a boolean switch that calls `fn` when set |
 | `IntVar(&v, short, long, def)` | Register an `int` option |
-| `Int64Var(&v, short, long, def)` | Register an `int64` option |
-| `UintVar(&v, short, long, def)` | Register a `uint` option |
-| `Float64Var(&v, short, long, def)` | Register a `float64` option |
-| `DurationVar(&v, short, long, def)` | Register a `time.Duration` option |
 
 ### Parsing
 
@@ -185,7 +177,7 @@ A few deliberate trade-offs, documented here so they are not mistaken for oversi
 - **Two ways to parse.** The package-level functions share one default parser and `Parse` clears it afterwards, which keeps the original single-command usage working. A `Parser` keeps its table across calls; use one when several option tables are parsed in the same process.
 - **Boolean switches take no value.** A bare switch is passed to `BoolFlag.Set` as `true`, and `--flag=false` is reported as an error instead of being treated as true.
 - **`--` is a hard separator.** Later tokens are never inspected, even if they look like options.
-- **Typed values parse themselves.** `--count many` fails during `Parse` with the option name attached, and the variable keeps its previous value.
+- **Typed values parse themselves.** `--count many` fails during `Parse` with the option name attached, and the variable keeps its previous value. Only `int` ships today; other types can be added when a caller needs them.
 - **`Seen` is per parse.** It records the spellings used in the last successful `Parse`, which lets callers tell an unset option from one given an empty value.
 - **The program name is not parsed.** `Parse` expects the arguments after the executable path, and the package-level `Parse()` scans `os.Args[1:]`, so the executable path never leaks into `Args`.
 - **Unknown options are an error.** No silent ignoring — a typo fails loudly instead of looking like it worked.

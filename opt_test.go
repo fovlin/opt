@@ -4,7 +4,6 @@ import (
 	"os"
 	"reflect"
 	"testing"
-	"time"
 )
 
 func TestParserParsesShortAndLongOptions(t *testing.T) {
@@ -219,19 +218,15 @@ func TestParserRejectsValueOnSwitch(t *testing.T) {
 func TestTypedOptions(t *testing.T) {
 	parser := New()
 	var count int
-	var ratio float64
-	var timeout time.Duration
 	parser.IntVar(&count, "", "count", 1)
-	parser.Float64Var(&ratio, "", "ratio", 0.5)
-	parser.DurationVar(&timeout, "", "timeout", time.Second)
 
-	if err := parser.Parse([]string{"--count", "7", "--ratio=2.5", "--timeout", "3s"}); err != nil {
+	if err := parser.Parse([]string{"--count", "7"}); err != nil {
 		t.Fatal(err)
 	}
-	if count != 7 || ratio != 2.5 || timeout != 3*time.Second {
-		t.Fatalf("count=%d ratio=%v timeout=%v", count, ratio, timeout)
+	if count != 7 {
+		t.Fatalf("count=%d", count)
 	}
-	if !parser.Seen("--timeout") {
+	if !parser.Seen("--count") {
 		t.Fatal("typed option was not recorded as seen")
 	}
 
