@@ -168,8 +168,8 @@ func TestPackageLevelParseCanBeRepeated(t *testing.T) {
 		if len(Options) != 0 {
 			t.Fatalf("options were not cleared: %v", Options)
 		}
-		if Seen("--value") {
-			t.Fatal("seen options were not cleared")
+		if !Seen("--value") {
+			t.Fatal("seen options were lost")
 		}
 	}
 }

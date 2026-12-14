@@ -502,7 +502,6 @@ func Parse() error {
 		return err
 	}
 	clear(Options)
-	clear(defaultParser.seen)
 	defaultParser.callbacks = nil
 	return nil
 }

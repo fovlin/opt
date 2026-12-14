@@ -70,8 +70,9 @@ name   : demo
 args   : [a.txt b.txt]
 ```
 
-`Parse` clears the package-level table after a successful run, so the same
-program can register and parse again later.
+`Parse` clears the package-level registrations after a successful run, so the
+same program can register and parse again later. `Args` and `Seen` still
+describe the arguments that were just parsed.
 
 ## One-shot parsing
 
@@ -153,7 +154,7 @@ the same name delegate to the shared default parser.
 | `(*Parser).Parse(args []string) error` | Parse the arguments after the program name |
 | `(*Parser).Args() []string` | Positional arguments from the last successful parse |
 | `(*Parser).Seen(name string) bool` | Whether a spelling such as `--port` or `-p` was given |
-| `Parse() error` | Parse `os.Args` with the default parser and clear it afterwards |
+| `Parse() error` | Parse `os.Args` with the default parser; registrations are cleared afterwards |
 | `Args() []string` | Positional arguments of the default parser |
 | `Seen(name string) bool` | Whether a spelling was given to the default parser |
 | `ParseLine(line string) []string` | Split a command line with quotes and escapes |
