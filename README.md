@@ -74,25 +74,10 @@ args   : [a.txt b.txt]
 same program can register and parse again later. `Args` and `Seen` still
 describe the arguments that were just parsed.
 
-## One-shot parsing
+## Independent parsers
 
-When a program parses a different argument list, `ParseArgs` builds a throwaway
-parser from the options it is given and returns the positional arguments:
-
-```go
-args, err := opt.ParseArgs(os.Args[1:],
-	opt.String(&output, "o", "output", "out.bin"),
-	opt.Bool(&verbose, "v", "verbose"),
-)
-if err != nil {
-	return err
-}
-```
-
-## Multiple option tables
-
-For a REPL, subcommands, or any code that parses more than once at the same
-time, keep a parser per table:
+For a different argument list, a REPL, subcommands, or any code that parses
+more than once at the same time, keep a parser per table:
 
 ```go
 parser := opt.New()
@@ -110,20 +95,6 @@ fmt.Println(parser.Args())
 | Function | Description |
 | --- | --- |
 | `New() *Parser` | Create an independent, reusable option table |
-| `ParseArgs(args, opts...) ([]string, error)` | Parse with a throwaway parser and return the positional arguments |
-
-### Options
-
-`Option` values describe one registration; they are only used by `ParseArgs`.
-
-| Function | Description |
-| --- | --- |
-| `String(&v, short, long, def)` | String option with both names |
-| `Bool(&v, short, long)` | Boolean switch with both names |
-| `Func(short, long, fn)` | Boolean switch that calls `fn` when set |
-| `Int(&v, short, long, def)` | `int` option |
-| `Uint(&v, short, long, def)` | `uint` option |
-| `Float64(&v, short, long, def)` | `float64` option |
 
 ### Registration
 

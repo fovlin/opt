@@ -125,25 +125,6 @@ func TestParseLine(t *testing.T) {
 	}
 }
 
-func TestParseArgs(t *testing.T) {
-	var port string
-	var verbose bool
-	args, err := ParseArgs(
-		[]string{"--port", "8080", "-v", "file.txt"},
-		String(&port, "p", "port", "80"),
-		Bool(&verbose, "v", "verbose"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if port != "8080" || !verbose {
-		t.Fatalf("port=%q verbose=%v", port, verbose)
-	}
-	if !reflect.DeepEqual(args, []string{"file.txt"}) {
-		t.Fatalf("args = %v", args)
-	}
-}
-
 func TestPackageLevelParseCanBeRepeated(t *testing.T) {
 	original := os.Args
 	defer func() { os.Args = original }()

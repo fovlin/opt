@@ -206,64 +206,6 @@ func (p *Parser) LongBoolFunc(longName string, function func()) {
 	p.BoolFunc("", longName, function)
 }
 
-// Option registers one option on the parser built by ParseArgs.
-type Option func(*Parser)
-
-// String describes a string option.
-func String(v *string, shortName string, longName string, defaultValue string) Option {
-	return func(p *Parser) {
-		p.StringVar(v, shortName, longName, defaultValue)
-	}
-}
-
-// Bool describes a boolean switch.
-func Bool(v *bool, shortName string, longName string) Option {
-	return func(p *Parser) {
-		p.BoolSwitch(v, shortName, longName)
-	}
-}
-
-// Func describes a boolean switch that runs function when it is set.
-func Func(shortName string, longName string, function func()) Option {
-	return func(p *Parser) {
-		p.BoolFunc(shortName, longName, function)
-	}
-}
-
-// Int describes an int option.
-func Int(v *int, shortName string, longName string, defaultValue int) Option {
-	return func(p *Parser) {
-		p.IntVar(v, shortName, longName, defaultValue)
-	}
-}
-
-// Uint describes a uint option.
-func Uint(v *uint, shortName string, longName string, defaultValue uint) Option {
-	return func(p *Parser) {
-		p.UintVar(v, shortName, longName, defaultValue)
-	}
-}
-
-// Float64 describes a float64 option.
-func Float64(v *float64, shortName string, longName string, defaultValue float64) Option {
-	return func(p *Parser) {
-		p.Float64Var(v, shortName, longName, defaultValue)
-	}
-}
-
-// ParseArgs parses args with a throwaway parser built from options and returns
-// the positional arguments. Use it when a program parses its command line once.
-func ParseArgs(args []string, options ...Option) ([]string, error) {
-	parser := New()
-	for _, option := range options {
-		option(parser)
-	}
-	if err := parser.Parse(args); err != nil {
-		return nil, err
-	}
-	return parser.Args(), nil
-}
-
 // Parse reads args, which does not include the program name. Positional
 // arguments are kept in Args in their original order; options may appear
 // before, between or after them. A "--" ends option parsing and keeps every
