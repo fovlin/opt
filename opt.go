@@ -3,13 +3,15 @@ package opt
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Value is a registered option. Parse calls SetValue when the option appears.
 type Value interface {
 	NextIsOption() bool
-	SetValue(string)
+	SetValue(string) error
 }
 
 type StringFlag struct {
@@ -22,12 +24,14 @@ type BoolFlag struct {
 	Value      *bool
 }
 
-func (stringValue StringFlag) SetValue(arg string) {
+func (stringValue StringFlag) SetValue(arg string) error {
 	*stringValue.Value = arg
+	return nil
 }
 
-func (boolValue BoolFlag) SetValue(string) {
+func (boolValue BoolFlag) SetValue(string) error {
 	*boolValue.Value = true
+	return nil
 }
 
 func (stringValue StringFlag) NextIsOption() bool {
@@ -110,6 +114,66 @@ func (p *Parser) LongBoolSwitch(v *bool, name string) {
 	p.register("--"+name, BoolFlag{Value: v})
 }
 
+// scalar is a value option parsed from text, used by the typed Var helpers.
+type scalar[T any] struct {
+	value *T
+	parse func(string) (T, error)
+}
+
+func (s scalar[T]) NextIsOption() bool {
+	return true
+}
+
+func (s scalar[T]) SetValue(text string) error {
+	value, err := s.parse(text)
+	if err != nil {
+		return err
+	}
+	*s.value = value
+	return nil
+}
+
+func valueVar[T any](p *Parser, v *T, shortName string, longName string, defaultValue T, parse func(string) (T, error)) {
+	if shortName != "" {
+		if len(shortName) != 1 {
+			panic("the length of the short parameter name must be equal to 1")
+		}
+		*v = defaultValue
+		p.register("-"+shortName, scalar[T]{value: v, parse: parse})
+	}
+	if longName != "" {
+		*v = defaultValue
+		p.register("--"+longName, scalar[T]{value: v, parse: parse})
+	}
+}
+
+func (p *Parser) IntVar(v *int, shortName string, longName string, defaultValue int) {
+	valueVar(p, v, shortName, longName, defaultValue, strconv.Atoi)
+}
+
+func (p *Parser) Int64Var(v *int64, shortName string, longName string, defaultValue int64) {
+	valueVar(p, v, shortName, longName, defaultValue, func(text string) (int64, error) {
+		return strconv.ParseInt(text, 10, 64)
+	})
+}
+
+func (p *Parser) UintVar(v *uint, shortName string, longName string, defaultValue uint) {
+	valueVar(p, v, shortName, longName, defaultValue, func(text string) (uint, error) {
+		value, err := strconv.ParseUint(text, 10, 0)
+		return uint(value), err
+	})
+}
+
+func (p *Parser) Float64Var(v *float64, shortName string, longName string, defaultValue float64) {
+	valueVar(p, v, shortName, longName, defaultValue, func(text string) (float64, error) {
+		return strconv.ParseFloat(text, 64)
+	})
+}
+
+func (p *Parser) DurationVar(v *time.Duration, shortName string, longName string, defaultValue time.Duration) {
+	valueVar(p, v, shortName, longName, defaultValue, time.ParseDuration)
+}
+
 func (p *Parser) BoolFunc(shortName string, longName string, function func()) {
 	var boolValue bool
 	if shortName != "" {
@@ -154,6 +218,41 @@ func Bool(v *bool, shortName string, longName string) Option {
 func Func(shortName string, longName string, function func()) Option {
 	return func(p *Parser) {
 		p.BoolFunc(shortName, longName, function)
+	}
+}
+
+// Int describes an int option.
+func Int(v *int, shortName string, longName string, defaultValue int) Option {
+	return func(p *Parser) {
+		p.IntVar(v, shortName, longName, defaultValue)
+	}
+}
+
+// Int64 describes an int64 option.
+func Int64(v *int64, shortName string, longName string, defaultValue int64) Option {
+	return func(p *Parser) {
+		p.Int64Var(v, shortName, longName, defaultValue)
+	}
+}
+
+// Uint describes an uint option.
+func Uint(v *uint, shortName string, longName string, defaultValue uint) Option {
+	return func(p *Parser) {
+		p.UintVar(v, shortName, longName, defaultValue)
+	}
+}
+
+// Float64 describes a float64 option.
+func Float64(v *float64, shortName string, longName string, defaultValue float64) Option {
+	return func(p *Parser) {
+		p.Float64Var(v, shortName, longName, defaultValue)
+	}
+}
+
+// Duration describes a time.Duration option.
+func Duration(v *time.Duration, shortName string, longName string, defaultValue time.Duration) Option {
+	return func(p *Parser) {
+		p.DurationVar(v, shortName, longName, defaultValue)
 	}
 }
 
@@ -243,14 +342,20 @@ func (p *Parser) longOption(rest []string, arg string) ([]string, error) {
 		if inline {
 			return nil, fmt.Errorf("%s does not take a value", name)
 		}
-		option.SetValue("")
+		if err := option.SetValue(""); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
 	case inline:
-		option.SetValue(value)
+		if err := option.SetValue(value); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
 	default:
 		if len(rest) == 0 {
 			return nil, fmt.Errorf("missing value for %s", name)
 		}
-		option.SetValue(rest[0])
+		if err := option.SetValue(rest[0]); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
 		return rest[1:], nil
 	}
 	return rest, nil
@@ -268,13 +373,17 @@ func (p *Parser) shortOptions(rest []string, arg string) ([]string, error) {
 		}
 		p.seen[name] = true
 		if index < len(cluster)-1 || !option.NextIsOption() {
-			option.SetValue("")
+			if err := option.SetValue(""); err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
+			}
 			continue
 		}
 		if len(rest) == 0 {
 			return nil, fmt.Errorf("missing value for %s", name)
 		}
-		option.SetValue(rest[0])
+		if err := option.SetValue(rest[0]); err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
 		return rest[1:], nil
 	}
 	return rest, nil
@@ -363,6 +472,26 @@ func ShortBoolFunc(shortName string, function func()) {
 
 func LongBoolFunc(longName string, function func()) {
 	defaultParser.LongBoolFunc(longName, function)
+}
+
+func IntVar(v *int, shortName string, longName string, defaultValue int) {
+	defaultParser.IntVar(v, shortName, longName, defaultValue)
+}
+
+func Int64Var(v *int64, shortName string, longName string, defaultValue int64) {
+	defaultParser.Int64Var(v, shortName, longName, defaultValue)
+}
+
+func UintVar(v *uint, shortName string, longName string, defaultValue uint) {
+	defaultParser.UintVar(v, shortName, longName, defaultValue)
+}
+
+func Float64Var(v *float64, shortName string, longName string, defaultValue float64) {
+	defaultParser.Float64Var(v, shortName, longName, defaultValue)
+}
+
+func DurationVar(v *time.Duration, shortName string, longName string, defaultValue time.Duration) {
+	defaultParser.DurationVar(v, shortName, longName, defaultValue)
 }
 
 // Parse parses os.Args with the default parser. Registration and callbacks are

@@ -4,6 +4,7 @@ import (
 	"os"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestParserParsesShortAndLongOptions(t *testing.T) {
@@ -212,5 +213,47 @@ func TestParserRejectsValueOnSwitch(t *testing.T) {
 	parser.BoolSwitch(&force, "", "force")
 	if err := parser.Parse([]string{"--force=false"}); err == nil {
 		t.Fatal("boolean switch with a value was accepted")
+	}
+}
+
+func TestTypedOptions(t *testing.T) {
+	parser := New()
+	var count int
+	var ratio float64
+	var timeout time.Duration
+	parser.IntVar(&count, "", "count", 1)
+	parser.Float64Var(&ratio, "", "ratio", 0.5)
+	parser.DurationVar(&timeout, "", "timeout", time.Second)
+
+	if err := parser.Parse([]string{"--count", "7", "--ratio=2.5", "--timeout", "3s"}); err != nil {
+		t.Fatal(err)
+	}
+	if count != 7 || ratio != 2.5 || timeout != 3*time.Second {
+		t.Fatalf("count=%d ratio=%v timeout=%v", count, ratio, timeout)
+	}
+	if !parser.Seen("--timeout") {
+		t.Fatal("typed option was not recorded as seen")
+	}
+
+	other := New()
+	other.IntVar(&count, "", "count", 9)
+	if err := other.Parse(nil); err != nil {
+		t.Fatal(err)
+	}
+	if count != 9 {
+		t.Fatalf("default was not applied: %d", count)
+	}
+}
+
+func TestTypedOptionRejectsInvalidText(t *testing.T) {
+	parser := New()
+	var count int
+	parser.IntVar(&count, "", "count", 1)
+	err := parser.Parse([]string{"--count", "many"})
+	if err == nil {
+		t.Fatal("invalid int was accepted")
+	}
+	if count != 1 {
+		t.Fatalf("value changed on error: %d", count)
 	}
 }
