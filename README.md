@@ -39,16 +39,15 @@ func main() {
 		name    string
 	)
 
-	parser := opt.New()
-	parser.BoolSwitch(&verbose, "v", "verbose")
-	parser.StringVar(&output, "o", "output", "out.bin")
-	parser.StringVar(&name, "", "name", "") // long option only
-	parser.BoolFunc("h", "help", func() {
+	opt.BoolSwitch(&verbose, "v", "verbose")
+	opt.StringVar(&output, "o", "output", "out.bin")
+	opt.StringVar(&name, "", "name", "") // long option only
+	opt.BoolFunc("h", "help", func() {
 		fmt.Println("usage: app [-v] [-o dir] [--name n] files...")
 		os.Exit(0)
 	})
 
-	if err := parser.Parse(os.Args[1:]); err != nil {
+	if err := opt.Parse(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -56,7 +55,7 @@ func main() {
 	fmt.Println("verbose:", verbose)
 	fmt.Println("output :", output)
 	fmt.Println("name   :", name)
-	fmt.Println("args   :", parser.Args())
+	fmt.Println("args   :", opt.Args())
 }
 ```
 
@@ -68,13 +67,36 @@ name   : demo
 args   : [a.txt b.txt]
 ```
 
-For programs with a single option table, the package-level functions work the
-same way and parse `os.Args`:
+`Parse` clears the package-level table after a successful run, so the same
+program can register and parse again later.
+
+## One-shot parsing
+
+When a program parses a different argument list, `ParseArgs` builds a throwaway
+parser from the options it is given and returns the positional arguments:
 
 ```go
-opt.StringVar(&output, "o", "output", "out.bin")
-if err := opt.Parse(); err != nil { ... }
-fmt.Println(opt.Args())
+args, err := opt.ParseArgs(os.Args[1:],
+	opt.String(&output, "o", "output", "out.bin"),
+	opt.Bool(&verbose, "v", "verbose"),
+)
+if err != nil {
+	return err
+}
+```
+
+## Multiple option tables
+
+For a REPL, subcommands, or any code that parses more than once at the same
+time, keep a parser per table:
+
+```go
+parser := opt.New()
+parser.StringVar(&port, "p", "port", "8080")
+parser.BoolSwitch(&noOpen, "", "no-open")
+
+if err := parser.Parse(args); err != nil { ... }
+fmt.Println(parser.Args())
 ```
 
 ## API
@@ -84,11 +106,22 @@ fmt.Println(opt.Args())
 | Function | Description |
 | --- | --- |
 | `New() *Parser` | Create an independent, reusable option table |
+| `ParseArgs(args, opts...) ([]string, error)` | Parse with a throwaway parser and return the positional arguments |
+
+### Options
+
+`Option` values describe one registration; they are only used by `ParseArgs`.
+
+| Function | Description |
+| --- | --- |
+| `String(&v, short, long, def)` | String option with both names |
+| `Bool(&v, short, long)` | Boolean switch with both names |
+| `Func(short, long, fn)` | Boolean switch that calls `fn` when set |
 
 ### Registration
 
 Every function below is a method on `*Parser`; the package-level functions of
-the same name delegate to a shared default parser.
+the same name delegate to the shared default parser.
 
 | Function | Description |
 | --- | --- |
@@ -106,9 +139,15 @@ the same name delegate to a shared default parser.
 | --- | --- |
 | `(*Parser).Parse(args []string) error` | Parse the arguments after the program name |
 | `(*Parser).Args() []string` | Positional arguments from the last successful parse |
-| `Parse() error` | Parse `os.Args` with the default parser |
+| `Parse() error` | Parse `os.Args` with the default parser and clear it afterwards |
 | `Args() []string` | Positional arguments of the default parser |
 | `ParseLine(line string) []string` | Split a command line with quotes and escapes |
+
+### Variables
+
+| Variable | Description |
+| --- | --- |
+| `Options` | Option table of the default parser (`map[string]Value`), cleared by `Parse` |
 
 ## Differences from the standard `flag` package
 
@@ -127,7 +166,7 @@ Switch if these help; otherwise there is no reason to migrate:
 
 A few deliberate trade-offs, documented here so they are not mistaken for oversights:
 
-- **Parsers are independent.** Registration, callbacks and positional arguments belong to a `Parser`, not to the package. Reusing one parser for repeated parses (a REPL, for example) is supported; the option table persists across calls.
+- **Two ways to parse.** The package-level functions share one default parser and `Parse` clears it afterwards, which keeps the original single-command usage working. A `Parser` keeps its table across calls; use one when several option tables are parsed in the same process.
 - **Boolean switches take no value.** `BoolFlag.SetValue` consumes no argument and exists only to satisfy the `Value` interface — a boolean switch has no "value", so arguments never pass through it.
 - **The program name is not parsed.** `Parse` expects the arguments after the executable path, and the package-level `Parse()` scans `os.Args[1:]`, so the executable path never leaks into `Args`.
 - **Unknown options are an error.** No silent ignoring — a typo fails loudly instead of looking like it worked.

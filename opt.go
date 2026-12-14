@@ -129,6 +129,43 @@ func (p *Parser) LongBoolFunc(longName string, function func()) {
 	p.BoolFunc("", longName, function)
 }
 
+// Option registers one option on the parser built by ParseArgs.
+type Option func(*Parser)
+
+// String describes a string option.
+func String(v *string, shortName string, longName string, defaultValue string) Option {
+	return func(p *Parser) {
+		p.StringVar(v, shortName, longName, defaultValue)
+	}
+}
+
+// Bool describes a boolean switch.
+func Bool(v *bool, shortName string, longName string) Option {
+	return func(p *Parser) {
+		p.BoolSwitch(v, shortName, longName)
+	}
+}
+
+// Func describes a boolean switch that runs function when it is set.
+func Func(shortName string, longName string, function func()) Option {
+	return func(p *Parser) {
+		p.BoolFunc(shortName, longName, function)
+	}
+}
+
+// ParseArgs parses args with a throwaway parser built from options and returns
+// the positional arguments. Use it when a program parses its command line once.
+func ParseArgs(args []string, options ...Option) ([]string, error) {
+	parser := New()
+	for _, option := range options {
+		option(parser)
+	}
+	if err := parser.Parse(args); err != nil {
+		return nil, err
+	}
+	return parser.Args(), nil
+}
+
 // Parse reads args, which does not include the program name. Positional
 // arguments are kept in Args in their original order; options may appear
 // before, between or after them. Registered BoolFunc callbacks run after a
@@ -250,10 +287,11 @@ func ParseLine(cmd string) []string {
 	return result
 }
 
-// The package-level functions below share one default parser for programs that
-// only need a single option table. Code that parses more than once should use
-// its own Parser.
-var defaultParser = New()
+// Options is the option table of the default parser used by the package-level
+// functions. Parse clears it after a successful run.
+var Options = make(map[string]Value)
+
+var defaultParser = &Parser{options: Options}
 
 func StringVar(v *string, shortName string, longName string, defaultValue string) {
 	defaultParser.StringVar(v, shortName, longName, defaultValue)
@@ -291,8 +329,16 @@ func LongBoolFunc(longName string, function func()) {
 	defaultParser.LongBoolFunc(longName, function)
 }
 
+// Parse parses os.Args with the default parser. Registration and callbacks are
+// cleared afterwards, so the package-level API can be used again in the same
+// process. Code that parses more than one option table should use a Parser.
 func Parse() error {
-	return defaultParser.Parse(os.Args[1:])
+	if err := defaultParser.Parse(os.Args[1:]); err != nil {
+		return err
+	}
+	clear(Options)
+	defaultParser.callbacks = nil
+	return nil
 }
 
 func Args() []string {

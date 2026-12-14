@@ -1,6 +1,7 @@
 package opt
 
 import (
+	"os"
 	"reflect"
 	"testing"
 )
@@ -120,6 +121,51 @@ func TestParseLine(t *testing.T) {
 	} {
 		if got := ParseLine(test.line); !reflect.DeepEqual(got, test.want) {
 			t.Fatalf("ParseLine(%q) = %v, want %v", test.line, got, test.want)
+		}
+	}
+}
+
+func TestParseArgs(t *testing.T) {
+	var port string
+	var verbose bool
+	args, err := ParseArgs(
+		[]string{"--port", "8080", "-v", "file.txt"},
+		String(&port, "p", "port", "80"),
+		Bool(&verbose, "v", "verbose"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if port != "8080" || !verbose {
+		t.Fatalf("port=%q verbose=%v", port, verbose)
+	}
+	if !reflect.DeepEqual(args, []string{"file.txt"}) {
+		t.Fatalf("args = %v", args)
+	}
+}
+
+func TestPackageLevelParseCanBeRepeated(t *testing.T) {
+	original := os.Args
+	defer func() { os.Args = original }()
+
+	for _, want := range []string{"first", "second"} {
+		var value string
+		StringVar(&value, "", "value", "")
+		if _, ok := Options["--value"]; !ok {
+			t.Fatal("registration did not reach Options")
+		}
+		os.Args = []string{"app", "--value", want, "rest"}
+		if err := Parse(); err != nil {
+			t.Fatal(err)
+		}
+		if value != want {
+			t.Fatalf("value = %q, want %q", value, want)
+		}
+		if got := Args(); !reflect.DeepEqual(got, []string{"rest"}) {
+			t.Fatalf("args = %v", got)
+		}
+		if len(Options) != 0 {
+			t.Fatalf("options were not cleared: %v", Options)
 		}
 	}
 }
